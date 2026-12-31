@@ -1,0 +1,4 @@
+1.0.2 · 31 Dec 2026
+• Tablets: icons grow with the grid, and new tablet setups start with a 6 × 5 grid
+• The whole grid cell picks up an icon, not just the icon and its name
+• Fixed apps disappearing when an app from the drawer was dropped on another app to make a folder; apps lost this way come back on the home screen

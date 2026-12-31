@@ -85,8 +85,8 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
             ActionSetting("Set as home app", "Use Launcher when you press Home") { requestDefaultHome(act) }
         }
         SettingsSection("Home screen", "Grid, icon size, app names") {
-            PrefChoice("ln_cols", "5", "Columns", (3..7).map { "$it" to "$it" })
-            PrefChoice("ln_rows", "6", "Rows", (4..8).map { "$it" to "$it" })
+            PrefChoice("ln_cols", Store.defCols, "Columns", (3..7).map { "$it" to "$it" })
+            PrefChoice("ln_rows", Store.defRows, "Rows", (4..8).map { "$it" to "$it" })
             PrefChoice("ln_icon_size", "1.0", "Icon size", listOf("0.8" to "Small", "1.0" to "Medium", "1.2" to "Large"))
             PrefSwitch("ln_labels", true, "Show app names")
             PrefSwitch("ln_glance", true, "Date and next alarm", "At the top of the first page")
@@ -97,7 +97,7 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
                 if (drawer) "Swipe up to see all your apps"
                 else "Off: every app is on the home screen, and new apps are added there. Swipe up to search")
             if (drawer) {
-                PrefChoice("ln_drawer_cols", "5", "Drawer columns", (4..6).map { "$it" to "$it" })
+                PrefChoice("ln_drawer_cols", Store.defCols, "Drawer columns", (4..6).map { "$it" to "$it" })
                 PrefSwitch("ln_add_new", true, "Add new apps to home screen")
             }
             val n = Store.hidden.size

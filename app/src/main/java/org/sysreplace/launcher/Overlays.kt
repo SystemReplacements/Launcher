@@ -138,7 +138,7 @@ fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus
     val results = remember(query, Store.apps.toList(), hidden) {
         Store.apps.filter { it.key !in hidden && matches(it.label, query) }
     }
-    val cols = SRSettings.string("ln_drawer_cols", "5").toIntOrNull() ?: 5
+    val cols = SRSettings.string("ln_drawer_cols", Store.defCols).toIntOrNull() ?: 5
     val onSurface = MaterialTheme.colorScheme.onSurface
 
     val conn = remember {

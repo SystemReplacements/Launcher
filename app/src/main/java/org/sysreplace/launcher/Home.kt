@@ -442,16 +442,20 @@ private fun PageGrid(page: Int, cols: Int, rows: Int, color: Color, env: Env, on
         Store.items.filter { it.container == HOME && it.page == page }.forEach { item ->
             key(item.id) {
                 Box(Modifier.offset(cw * item.x, ch * item.y).size(cw * item.w, ch * item.h), contentAlignment = Alignment.Center) {
-                    ItemView(item, color, env, Source.HOME)
+                    ItemView(item, color, env, Source.HOME, fill = true)
                 }
             }
         }
     }
 }
 
+/** Where a dragged icon will land: the size of an icon with its name, centred in the cell. */
 @Composable
-private fun DropOutline(color: Color) =
-    Box(Modifier.fillMaxSize().padding(6.dp).border(2.dp, color.copy(alpha = 0.7f), RoundedCornerShape(18.dp)))
+private fun DropOutline(color: Color) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val s = iconSize()
+    Box(Modifier.size(minOf(maxWidth, s + 36.dp), minOf(maxHeight, s + if (SRSettings.bool("ln_labels", true)) 40.dp else 20.dp))
+        .padding(4.dp).border(2.dp, color.copy(alpha = 0.7f), RoundedCornerShape(18.dp)))
+}
 
 @Composable
 private fun PageDots(count: Int, current: Int, color: Color) {
@@ -507,7 +511,12 @@ fun textOn(color: Color): TextStyle = MaterialTheme.typography.bodySmall.copy(
     shadow = if (color == Color.White) Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1.5f), 6f) else null)
 
 @Composable
-fun iconSize(): Dp = 52.dp * (SRSettings.string("ln_icon_size", "1.0").toFloatOrNull() ?: 1f)
+fun iconSize(): Dp {
+    // 52 dp on phones; the bigger cells of a tablet get bigger icons, with room left for the name.
+    val (cw, ch) = Store.cellDp
+    val base = minOf(cw * 0.55f, ch - 30f).coerceIn(52f, 96f)
+    return base.dp * (SRSettings.string("ln_icon_size", "1.0").toFloatOrNull() ?: 1f)
+}
 
 /** (symbol, background) colors for themed icons, or null when they're off. */
 @Composable
@@ -528,18 +537,19 @@ fun rememberIcon(key: String, px: Int, make: () -> android.graphics.drawable.Dra
 // ------------------------------------------------------------------------------------------- items
 
 @Composable
-fun ItemView(item: Item, labelColor: Color, env: Env, source: Source, showLabel: Boolean = SRSettings.bool("ln_labels", true)) {
+fun ItemView(item: Item, labelColor: Color, env: Env, source: Source, showLabel: Boolean = SRSettings.bool("ln_labels", true), fill: Boolean = false) {
     if (item.type == Item.WIDGET) WidgetCell(item, env)
-    else IconView(item, if (item.type == Item.APP) Store.app(item.key) else null, labelColor, env, source, showLabel)
+    else IconView(item, if (item.type == Item.APP) Store.app(item.key) else null, labelColor, env, source, showLabel, fill)
 }
 
 /** An app, shortcut or folder icon with its name. [item] is null for apps in the drawer. */
 @Composable
-fun IconView(item: Item?, app: AppInfo?, labelColor: Color, env: Env, source: Source, showLabel: Boolean) {
+fun IconView(item: Item?, app: AppInfo?, labelColor: Color, env: Env, source: Source, showLabel: Boolean, fill: Boolean = false) {
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val size = iconSize()
-    val px = with(LocalDensity.current) { size.roundToPx() }
+    val density = LocalDensity.current
+    val px = with(density) { size.roundToPx() }
     val isFolder = item?.type == Item.FOLDER
     val icon = when {
         isFolder -> null
@@ -556,12 +566,20 @@ fun IconView(item: Item?, app: AppInfo?, labelColor: Color, env: Env, source: So
     }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     fun root(p: Offset) = coords?.takeIf { it.isAttached }?.localToRoot(p) ?: p
-    fun bounds() = coords?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero
+    var iconCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // The icon and its name (the menu shows next to it, the app opens from it), not the whole cell.
+    fun bounds(): Rect {
+        val c = coords?.takeIf { it.isAttached } ?: return Rect.Zero
+        val i = iconCoords?.takeIf { it.isAttached }?.boundsInRoot() ?: return c.boundsInRoot()
+        val all = c.boundsInRoot()
+        return Rect(all.left, i.top - with(density) { 4.dp.toPx() }, all.right, if (showLabel) i.bottom + with(density) { 22.dp.toPx() } else i.bottom)
+    }
     val dragged = item != null && env.drag.item?.id == item.id
     val missing = item?.type == Item.APP && app == null
 
     Column(
-        Modifier.fillMaxWidth().alpha(if (dragged) 0f else 1f).onGloballyPositioned { coords = it }
+        // On the home screen the whole cell picks the icon up, not just the icon and its name.
+        (if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).alpha(if (dragged) 0f else 1f).onGloballyPositioned { coords = it }
             .iconGestures(
                 canDrag = !Store.locked && (item != null || Store.drawer),
                 onTap = {
@@ -582,8 +600,9 @@ fun IconView(item: Item?, app: AppInfo?, labelColor: Color, env: Env, source: So
             )
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).onGloballyPositioned { iconCoords = it }, contentAlignment = Alignment.Center) {
             when {
                 isFolder -> FolderIcon(Store.children(item!!.id), size)
                 icon != null -> Image(icon, label, Modifier.fillMaxSize().alpha(if (missing) 0.4f else 1f))

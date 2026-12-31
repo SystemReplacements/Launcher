@@ -31,6 +31,7 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -92,13 +93,19 @@ object Store {
     private val io = Executors.newSingleThreadExecutor()
     private val file get() = File(ctx.filesDir, "workspace.json")
     /** Size of one home screen cell in dp, to size new widgets. */
-    var cellDp = 80f to 110f
+    /** One home screen cell in dp (width to height); icons grow with it on tablets. */
+    var cellDp by mutableStateOf(80f to 110f)
+
+    /** Tablets (smallest width 600 dp or more) start with a 6 × 5 grid and 6 drawer columns, phones with 5 × 6 and 5. */
+    val tablet get() = android.content.res.Resources.getSystem().configuration.smallestScreenWidthDp >= 600
+    val defCols get() = if (tablet) "6" else "5"
+    val defRows get() = if (tablet) "5" else "6"
 
     val la: LauncherApps get() = ctx.getSystemService(LauncherApps::class.java)
     private val um: UserManager get() = ctx.getSystemService(UserManager::class.java)
 
-    val cols get() = SRSettings.string("ln_cols", "5").toIntOrNull() ?: 5
-    val rows get() = SRSettings.string("ln_rows", "6").toIntOrNull() ?: 6
+    val cols get() = SRSettings.string("ln_cols", defCols).toIntOrNull() ?: 5
+    val rows get() = SRSettings.string("ln_rows", defRows).toIntOrNull() ?: 6
     val drawer get() = SRSettings.bool("ln_drawer", true)
     val glance get() = SRSettings.bool("ln_glance", true)
     val locked get() = SRSettings.bool("ln_locked", false)
@@ -114,6 +121,7 @@ object Store {
             for (i in 0 until a.length()) items.add(Item.from(a.getJSONObject(i)))
         } else defaults()
         purgeMissing()
+        rescueOrphans()
         if (!drawer) ensureAll()
         la.registerCallback(object : LauncherApps.Callback() {
             override fun onPackageRemoved(p: String, u: UserHandle) = changed(p, u, removed = true)
@@ -271,6 +279,15 @@ object Store {
     }
 
     /** A folder with one app left becomes that app; an empty one goes. */
+    /** Icons whose folder no longer exists (an older version could lose them) go back on the home screen. */
+    private fun rescueOrphans() {
+        val folders = items.filter { it.type == Item.FOLDER }.map { it.id }.toSet()
+        val lost = items.filter { it.container != HOME && it.container != DOCK && it.container !in folders }
+        if (lost.isEmpty()) return
+        lost.forEach { items.remove(it); placeFree(it.copy(container = HOME, page = 0, x = 0, y = 0), save = false) }
+        save()
+    }
+
     private fun cleanupFolders() {
         items.filter { it.type == Item.FOLDER }.forEach { f ->
             val kids = children(f.id)
@@ -318,7 +335,9 @@ object Store {
             occupant.type == Item.FOLDER && item.isIcon ->
                 put(item.copy(container = occupant.id, page = 0, x = children(occupant.id).size, y = 0))
             occupant.isIcon && item.isIcon -> {
-                val f = Item(nextId(), Item.FOLDER, occupant.container, occupant.page, occupant.x, occupant.y)
+                // An icon dragged from the drawer already has the next free id (it isn't in items yet), so the
+                // folder gets one past it: sharing it, the folder was overwritten and both icons got lost.
+                val f = Item(maxOf(nextId(), item.id + 1), Item.FOLDER, occupant.container, occupant.page, occupant.x, occupant.y)
                 items.add(f)
                 put(occupant.copy(container = f.id, page = 0, x = 0, y = 0))
                 put(item.copy(container = f.id, page = 0, x = 1, y = 0))
