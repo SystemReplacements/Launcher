@@ -363,7 +363,7 @@ fun HomeScreen(act: HomeActivity) {
     var swipe by remember { mutableFloatStateOf(0f) }
     val swipeState = rememberDraggableState { dy ->
         swipe += dy
-        if (drawer.value > 0f || swipe < 0f) moveDrawer(dy)
+        if (drawer.value > 0f || (swipe < 0f && Store.drawer)) moveDrawer(dy)
     }
 
     Box(Modifier.fillMaxSize().onSizeChanged { screenH = it.height.toFloat() }) {
@@ -374,7 +374,7 @@ fun HomeScreen(act: HomeActivity) {
                 .draggable(swipeState, Orientation.Vertical, enabled = !drag.active,
                     onDragStarted = { swipe = 0f; searchOnly = !drawerOn },
                     onDragStopped = { v ->
-                        if (drawer.value > 0f || swipe < 0f) settle(v)
+                        if (drawer.value > 0f || (swipe < 0f && drawerOn)) settle(v)
                         else if (swipe > with(density) { 56.dp.toPx() } && SRSettings.bool("ln_swipe_down", true)) LockService.notifications(ctx)
                     })
         ) {

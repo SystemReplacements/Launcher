@@ -1,0 +1,5 @@
+1.0.3 · 31 Dec 2026
+• Fixed: icons sometimes disappeared from the home screen while apps were being updated or installed
+• No more white flash when opening the settings
+• Wallpaper: "Picture from files" sets any picture from Files or another app
+• With the app drawer off, swiping up no longer opens an empty drawer

@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Launcher</string>
+    <string name="pick_wallpaper">Picture from files</string>
     <string name="cant_open">Can\'t open this app</string>
     <string name="lock_service">Lets Launcher lock the screen when you double tap the home screen, and open notifications. It reads nothing on your screen.</string>
 </resources>

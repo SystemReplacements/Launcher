@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Tell Android the screen size, so the wallpaper is kept sharp and fills the screen. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER_HINTS" />
+    <!-- "Picture from files": sets a picture you pick as the wallpaper (when Android has no crop screen for it). -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <queries>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
@@ -15,6 +17,8 @@
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA" /></intent>
         <intent><action android:name="android.intent.action.WEB_SEARCH" /></intent>
+        <intent><action android:name="android.service.wallpaper.CROP_AND_SET_WALLPAPER" /><data android:mimeType="image/*" /></intent>
+        <intent><action android:name="android.intent.action.GET_CONTENT" /><data android:mimeType="*/*" /></intent>
     </queries>
 
     <application
@@ -54,6 +58,10 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Wallpaper > "Picture from files": pick a picture in any file manager or gallery, then crop and set it. -->
+        <activity android:name=".WallpaperPickActivity" android:exported="false" android:label="@string/pick_wallpaper"
+            android:icon="@drawable/ic_pick_wallpaper" android:theme="@style/PinTheme" android:excludeFromRecents="true" />
 
         <!-- "Add to home screen" from other apps (shortcuts and widgets). -->
         <activity android:name=".PinActivity" android:exported="true" android:theme="@style/PinTheme"

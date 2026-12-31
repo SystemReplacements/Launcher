@@ -59,6 +59,10 @@ val CHANGELOG = emptyList<Release>()
 class SettingsActivity : SRActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The app's own light/dark choice can differ from the phone's: the window matches it before the first frame.
+        val dark = when (SRSettings.theme) { "dark" -> true; "light" -> false
+            else -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES }
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (dark) 0xFF121316.toInt() else 0xFFFDFBFF.toInt()))
         Store.init(this)
         setContent { SRAppTheme { LauncherSettings(this) { finish() } } }
     }

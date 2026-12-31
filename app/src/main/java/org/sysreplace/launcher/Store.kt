@@ -150,7 +150,8 @@ object Store {
 
     private fun changed(pkg: String, user: UserHandle, added: Boolean = false, removed: Boolean = false) {
         Icons.forget(pkg); reloadApps(); version++
-        if (removed) {
+        // Android also reports "removed" in races during an update: only an app that is really gone loses its icons.
+        if (removed && !installed(pkg, user)) {
             val s = serial(user).toString()
             items.filter { it.pkg == pkg && (it.type == Item.WIDGET || it.key.substringAfterLast('#') == s) }.forEach {
                 if (it.type == Item.WIDGET) host.deleteAppWidgetId(it.widgetId)
@@ -166,12 +167,28 @@ object Store {
         }
     }
 
-    /** Drops icons of apps that are gone (not of a paused work profile, whose apps come back). */
+    /** Whether [pkg] is installed for [user], even if it shows no icon right now (being updated, briefly disabled). */
+    private fun installed(pkg: String, user: UserHandle) =
+        runCatching { la.getApplicationInfo(pkg, 0, user) != null }.getOrDefault(false)
+
+    /**
+     * Icons whose app isn't in the app list. While Android installs an update (Store updating several apps in a row),
+     * the app is missing from the list for a moment: its icon stays, and shows again when the update is done.
+     * An app whose launcher activity got another name in an update keeps its place under the new name.
+     * Only icons of apps that are really uninstalled are dropped (never those of a paused work profile).
+     */
     private fun purgeMissing() {
         val quiet = um.userProfiles.filter { runCatching { um.isQuietModeEnabled(it) }.getOrDefault(false) }.map { serial(it).toString() }.toSet()
-        val gone = items.filter { it.type == Item.APP && it.key !in byKey && it.key.substringAfterLast('#') !in quiet }
-        if (gone.isEmpty()) return
-        items.removeAll(gone.toSet()); cleanupFolders(); compactPages(); save()
+        var changed = false
+        items.filter { it.type == Item.APP && it.key !in byKey && it.key.substringAfterLast('#') !in quiet }.forEach { item ->
+            val user = userOf(item.key)
+            val renamed = apps.firstOrNull { it.pkg == item.pkg && it.user == user && !onHome(it.key) }
+            when {
+                renamed != null -> { put(item.copy(key = renamed.key)); changed = true }
+                !installed(item.pkg, user) -> { items.remove(item); changed = true }
+            }
+        }
+        if (changed) { cleanupFolders(); compactPages(); save() }
     }
 
     fun onHome(key: String) = items.any { it.type == Item.APP && it.key == key }

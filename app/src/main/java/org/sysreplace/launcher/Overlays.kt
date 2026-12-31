@@ -332,7 +332,12 @@ fun HomeMenu(at: Offset, onDismiss: () -> Unit, onWidgets: () -> Unit) {
     val ctx = LocalContext.current
     MenuCard(Rect(at, at), onDismiss) {
         MenuRow(MIcons.Outlined.Wallpaper, "Wallpaper") {
-            onDismiss(); runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            onDismiss(); runCatching {
+                // The phone's wallpaper apps, plus a picture from any file manager or gallery.
+                val chooser = Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper")
+                    .putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(Intent(ctx, WallpaperPickActivity::class.java)))
+                ctx.startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         }
         if (!Store.locked) MenuRow(MIcons.Outlined.Widgets, "Widgets") { onDismiss(); onWidgets() }
         MenuRow(MIcons.Outlined.Settings, "Home settings") { onDismiss(); ctx.startActivity(Intent(ctx, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
