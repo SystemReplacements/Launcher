@@ -136,7 +136,8 @@ fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus
     LaunchedEffect(wantFocus) { if (wantFocus) { runCatching { focus.requestFocus() }; onFocused() } }
     val hidden = Store.hidden
     val results = remember(query, Store.apps.toList(), hidden) {
-        Store.apps.filter { it.key !in hidden && matches(it.label, query) }
+        val q = searchKey(query)
+        Store.apps.filter { it.key !in hidden && matchesKey(it.label, q) }
     }
     val cols = SRSettings.string("ln_drawer_cols", Store.defCols).toIntOrNull() ?: 5
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -300,8 +301,13 @@ private fun MenuRow(icon: ImageVector?, text: String, bitmap: ImageBitmap? = nul
 fun ItemMenu(m: Menu, onDismiss: () -> Unit, onRename: (Item) -> Unit, onWidgets: (AppInfo) -> Unit) {
     val item = m.item
     val app = m.app ?: item?.takeIf { it.type == Item.APP }?.let { Store.app(it.key) }
-    val shortcuts = remember(app?.key) { app?.let { Store.shortcutsFor(it) } ?: emptyList() }
-    val hasWidgets = remember(app?.key) { app?.let { Store.hasWidgets(it) } ?: false }
+    // Asking Android for these is slow (it talks to other processes): the menu shows at once and they fill in.
+    val shortcuts by produceState(emptyList<ShortcutInfo>(), app?.key) {
+        value = app?.let { a -> withContext(Dispatchers.IO) { Store.shortcutsFor(a) } } ?: emptyList()
+    }
+    val hasWidgets by produceState(false, app?.key) {
+        value = app?.let { a -> withContext(Dispatchers.IO) { Store.hasWidgets(a) } } ?: false
+    }
     val px = with(LocalDensity.current) { 24.dp.roundToPx() }
     val locked = Store.locked
     MenuCard(m.bounds, onDismiss) {

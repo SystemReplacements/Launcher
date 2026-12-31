@@ -1,0 +1,7 @@
+1.0.7 · 31 Dec 2026
+• Your home screen layout is saved more safely: a crash or power cut while saving can no longer wipe it, and a damaged layout file is kept instead of being replaced
+• Uses less memory for app icons
+• Faster app search in the drawer
+• The long-press menu opens straight away, and app shortcuts appear a moment later
+• Installing or updating an app no longer reloads every app's name
+• Changing the app language no longer leaves a blank settings page

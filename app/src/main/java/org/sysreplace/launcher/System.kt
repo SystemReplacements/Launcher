@@ -165,14 +165,35 @@ class PinActivity : ComponentActivity() {
     }
 }
 
+// Built once: the drawer search runs these for every app on every key press.
+private val MARKS = Regex("\\p{M}+")
+private val WORD_BREAK = Regex("[^\\p{L}\\p{N}]+")
+
+private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(MARKS, "").replace('ł', 'l')
+
+/** An app label made searchable: lowercase without accents, and its word initials. */
+private class Searchable(val text: String, val initials: String)
+
+/** Worked out once per label, not on every key press. */
+private val searchable = java.util.concurrent.ConcurrentHashMap<String, Searchable>()
+
+private fun searchableOf(label: String): Searchable = searchable[label] ?: run {
+    val l = norm(label)
+    if (searchable.size > 2000) searchable.clear() // labels of uninstalled or renamed apps don't pile up
+    Searchable(l, l.split(WORD_BREAK).filter { it.isNotEmpty() }.joinToString("") { it.take(1) }).also { searchable[label] = it }
+}
+
+/** A search text in the form [matchesKey] compares: normalised once per key press, not once per app. */
+fun searchKey(query: String) = norm(query.trim())
+
 /** Drawer search: ignores case and accents (ą → a, ł → l), matches anywhere or by word initials. */
-fun matches(label: String, query: String): Boolean {
-    fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "").replace('ł', 'l')
-    val l = norm(label); val q = norm(query.trim())
+fun matches(label: String, query: String): Boolean = matchesKey(label, searchKey(query))
+
+/** [matches] with a query already made by [searchKey]. */
+fun matchesKey(label: String, q: String): Boolean {
     if (q.isEmpty()) return true
-    if (l.contains(q)) return true
-    val initials = l.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.joinToString("") { it.take(1) }
-    return q.length > 1 && initials.startsWith(q)
+    val s = searchableOf(label)
+    if (s.text.contains(q)) return true
+    return q.length > 1 && s.initials.startsWith(q)
 }
 

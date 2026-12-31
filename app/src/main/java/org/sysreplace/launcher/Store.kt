@@ -26,6 +26,8 @@ import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import android.provider.MediaStore
+import android.util.AtomicFile
+import android.util.LruCache
 import android.view.View
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -37,10 +39,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.sysreplace.common.SRSettings
 import java.io.File
+import java.io.FileOutputStream
 import java.text.Collator
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.ceil
 
@@ -92,6 +95,12 @@ object Store {
     val host: AppWidgetHost by lazy { WidgetHost(ctx) }
     private val io = Executors.newSingleThreadExecutor()
     private val file get() = File(ctx.filesDir, "workspace.json")
+    /** Written to a new file, synced and renamed: a crash or power cut mid-write leaves the old layout whole. */
+    private val layout by lazy { AtomicFile(file) }
+    /** Where a layout file that couldn't be read is kept, so no save ever overwrites the only copy. */
+    private val badFile get() = File(file.path + ".bad")
+    /** The layout file couldn't be read completely: it's copied to [badFile] before anything is saved. */
+    @Volatile private var loadFailed = false
     /** Size of one home screen cell in dp, to size new widgets. */
     /** One home screen cell in dp (width to height); icons grow with it on tablets. */
     var cellDp by mutableStateOf(80f to 110f)
@@ -116,9 +125,15 @@ object Store {
         ctx = c.applicationContext
         SRSettings.init(ctx)
         reloadApps()
-        if (file.exists()) runCatching {
-            val a = JSONArray(file.readText())
-            for (i in 0 until a.length()) items.add(Item.from(a.getJSONObject(i)))
+        // ".bak": where older Androids' AtomicFile keeps the layout while a write is in progress.
+        if (file.exists() || File(file.path + ".bak").exists()) {
+            val text = runCatching { String(layout.readFully(), Charsets.UTF_8) }.getOrNull()
+            val read = ArrayList<Item>()
+            val complete = text != null && readItems(text, read)
+            if (!complete) { loadFailed = true; keepBad() }
+            items.addAll(read)
+            // Only when nothing at all could be read: a partly damaged layout keeps what it has.
+            if (!complete && read.isEmpty()) defaults()
         } else defaults()
         purgeMissing()
         rescueOrphans()
@@ -153,13 +168,24 @@ object Store {
         val list = um.userProfiles.flatMap { u ->
             runCatching { la.getActivityList(null, u) }.getOrDefault(emptyList()).map { AppInfo(keyOf(it.componentName, u), it.componentName, u, it.label.toString(), it) }
         }
+        setApps(list)
+    }
+
+    /** Reads only [pkg]'s entries again (labels of every app take a while to load), the rest stay as they are. */
+    private fun reloadPackage(pkg: String, user: UserHandle) {
+        val fresh = runCatching { la.getActivityList(pkg, user) }.getOrDefault(emptyList())
+            .map { AppInfo(keyOf(it.componentName, user), it.componentName, user, it.label.toString(), it) }
+        setApps(apps.filter { !(it.pkg == pkg && it.user == user) } + fresh)
+    }
+
+    private fun setApps(list: List<AppInfo>) {
         val col = Collator.getInstance()
         val sorted = list.sortedWith { a, b -> col.compare(a.label, b.label) }
         apps.clear(); apps.addAll(sorted); byKey = sorted.associateBy { it.key }
     }
 
     private fun changed(pkg: String, user: UserHandle, added: Boolean = false, removed: Boolean = false) {
-        Icons.forget(pkg); reloadApps(); version++
+        Icons.forget(pkg); reloadPackage(pkg, user); version++
         // Android also reports "removed" in races during an update: only an app that is really gone loses its icons.
         if (removed && !installed(pkg, user)) {
             val s = serial(user).toString()
@@ -377,9 +403,51 @@ object Store {
 
     fun save() {
         val a = JSONArray(); items.forEach { a.put(it.json()) }
-        val text = a.toString(); val f = file
-        io.execute { runCatching { val tmp = File(f.path + ".tmp"); tmp.writeText(text); tmp.renameTo(f) } }
+        val bytes = a.toString().toByteArray(Charsets.UTF_8)
+        io.execute {
+            // A layout that couldn't be read is never written over before a copy of it is kept.
+            if (loadFailed && !keepBad()) return@execute
+            var out: FileOutputStream? = null
+            try {
+                val o = layout.startWrite()
+                out = o
+                o.write(bytes)
+                layout.finishWrite(o)
+            } catch (e: Exception) {
+                out?.let { runCatching { layout.failWrite(it) } }
+            }
+        }
     }
+
+    /** Copies the unreadable layout file to [badFile] (once: an earlier copy is never replaced). True when the copy is there. */
+    @Synchronized
+    private fun keepBad(): Boolean = runCatching {
+        if (!badFile.exists() && file.exists()) file.copyTo(badFile)
+        badFile.exists() || !file.exists()
+    }.getOrDefault(false)
+
+    /**
+     * The items of a layout file, as many as can be read: a cut-off file still gives the ones before the cut,
+     * and one broken item doesn't lose the others. True only when everything was read.
+     */
+    private fun readItems(text: String, out: MutableList<Item>): Boolean = runCatching {
+        var all = true
+        val t = JSONTokener(text)
+        require(t.nextClean() == '[')
+        if (t.nextClean() != ']') {
+            t.back()
+            while (true) {
+                val o = t.nextValue() as JSONObject
+                runCatching { Item.from(o) }.onSuccess { out += it }.onFailure { all = false }
+                when (t.nextClean()) {
+                    ',' -> continue
+                    ']' -> break
+                    else -> error("not a list")
+                }
+            }
+        }
+        all
+    }.getOrDefault(false)
 
     // ------------------------------------------------------------------------------------ widgets
 
@@ -455,15 +523,24 @@ object Store {
 
 /** Icon bitmaps, cached by key, size and theme color. */
 object Icons {
-    private val cache = ConcurrentHashMap<String, ImageBitmap>()
+    /**
+     * Bounded (an eighth of the app's memory, in bytes): each icon size or theme color change adds a new set of
+     * keys, and old ones drop out least-recently-used first instead of piling up.
+     */
+    private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).coerceIn(4L shl 20, Int.MAX_VALUE.toLong()).toInt()) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
     /** Raised whenever an app changes: an icon read before that (maybe mid-update) is shown but not kept. */
     private val generation = java.util.concurrent.atomic.AtomicInteger()
-    fun cached(k: String) = cache[k]
-    fun forget(pkg: String) { generation.incrementAndGet(); cache.keys.removeAll { it.startsWith("$pkg/") || it.startsWith("$pkg#") } }
+    fun cached(k: String): ImageBitmap? = cache.get(k)
+    fun forget(pkg: String) {
+        generation.incrementAndGet()
+        cache.snapshot().keys.filter { it.startsWith("$pkg/") || it.startsWith("$pkg#") }.forEach { cache.remove(it) }
+    }
 
     /** [themed] is (symbol, background) for themed icons, or null for the app's own colors. */
     fun load(k: String, px: Int, themed: Pair<Int, Int>?, make: () -> Drawable?): ImageBitmap? =
-        cache[k] ?: generation.get().let { gen -> make()?.let { render(it, px, themed) }?.also { if (generation.get() == gen) cache[k] = it } }
+        cache.get(k) ?: generation.get().let { gen -> make()?.let { render(it, px, themed) }?.also { if (generation.get() == gen) cache.put(k, it) } }
 
     fun render(d: Drawable, px: Int, themed: Pair<Int, Int>?): ImageBitmap {
         var dr = d
