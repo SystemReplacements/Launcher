@@ -1,0 +1,2 @@
+1.0.5 · 31 Dec 2026
+• New Style setting: System Replacements or Pixel 8 (round icons and folders, short date, Pixel-style search bar with a voice button)

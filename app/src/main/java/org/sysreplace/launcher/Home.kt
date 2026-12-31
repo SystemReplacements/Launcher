@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons as MIcons
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -392,7 +394,7 @@ fun HomeScreen(act: HomeActivity) {
                     Store.dockAt(i)?.let { key(it.id) { ItemView(it, onWallpaper, env, Source.HOME, showLabel = false) } }
                 }
             }
-            if (showDock && dockSearch) SearchPill { openDrawer(true) }
+            if (showDock && dockSearch) { if (pixelStyle()) PixelSearchBar { openDrawer(true) } else SearchPill { openDrawer(true) } }
             Spacer(Modifier.height(6.dp))
         }
 
@@ -478,17 +480,41 @@ private fun SearchPill(onClick: () -> Unit) {
     }
 }
 
+/**
+ * The Pixel 8 style search bar: a rounder, taller pill in the wallpaper's tint, a search mark on the left and a voice
+ * button on the right (when the phone has a voice assistant). No hint text, like the Pixel's.
+ */
+@Composable
+private fun PixelSearchBar(onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val voice = remember { Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+    val hasVoice = remember { ctx.packageManager.resolveActivity(voice, 0) != null }
+    val c = MaterialTheme.colorScheme
+    Surface(onClick = onClick, shape = CircleShape, color = c.surfaceContainerHighest.copy(alpha = 0.96f),
+        modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 8.dp).height(54.dp)) {
+        Row(Modifier.padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(MIcons.Outlined.Search, "Search", Modifier.size(26.dp), tint = c.primary)
+            Spacer(Modifier.weight(1f))
+            if (hasVoice) IconButton(onClick = { runCatching { ctx.startActivity(voice) } }) {
+                Icon(MIcons.Outlined.Mic, "Voice search", tint = c.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 /** Date (opens the calendar) and the next alarm (opens the clock), at the top of the first page. */
 @Composable
 private fun Glance(modifier: Modifier, color: Color) {
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(60_000 - now % 60_000 + 50) } }
-    val date = remember(now) { DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMMd"), now).toString() }
+    val pixel = pixelStyle()
+    // Pixel style: the short "Thu, Dec 31" date, a little smaller, further in from the edge.
+    val date = remember(now, pixel) { DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), if (pixel) "EEEMMMd" else "EEEEMMMMd"), now).toString() }
     val alarm = remember(now) { ctx.getSystemService(AlarmManager::class.java).nextAlarmClock }
     val style = textOn(color)
-    Column(modifier.padding(horizontal = 22.dp), verticalArrangement = Arrangement.Center) {
-        Text(date.replaceFirstChar { it.titlecase() }, color = color, style = style.copy(fontSize = 26.sp),
+    Column(modifier.padding(horizontal = if (pixel) 28.dp else 22.dp), verticalArrangement = Arrangement.Center) {
+        Text(date.replaceFirstChar { it.titlecase() }, color = color, style = style.copy(fontSize = if (pixel) 22.sp else 26.sp),
             modifier = Modifier.clickable {
                 runCatching {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath(now.toString()).build())
@@ -525,13 +551,17 @@ fun themedColors(): Pair<Int, Int>? =
         MaterialTheme.colorScheme.onPrimaryContainer.toArgb() to MaterialTheme.colorScheme.primaryContainer.toArgb()
     else null
 
+/** The home screen's look: "sr" (System Replacements) or "pixel" (Pixel 8 style). */
+fun pixelStyle() = SRSettings.string("ln_style", "sr") == "pixel"
+
 @Composable
 fun rememberIcon(key: String, px: Int, make: () -> android.graphics.drawable.Drawable?): ImageBitmap? {
     val themed = themedColors()
-    val k = "$key|$px|${themed?.first}"
+    val round = pixelStyle()
+    val k = "$key|$px|${themed?.first}|$round"
     return produceState(Icons.cached(k), k, Store.version) {
         // Null while the app is being updated: the old picture stays until the new one loads.
-        value = withContext(Dispatchers.IO) { runCatching { Icons.load(k, px, themed, make) }.getOrNull() } ?: value
+        value = withContext(Dispatchers.IO) { runCatching { Icons.load(k, px, themed, round, make) }.getOrNull() } ?: value
     }.value
 }
 
@@ -619,7 +649,7 @@ fun IconView(item: Item?, app: AppInfo?, labelColor: Color, env: Env, source: So
 private fun FolderIcon(kids: List<Item>, size: Dp) {
     val mini = size * 0.36f
     val px = with(LocalDensity.current) { mini.roundToPx() }
-    Box(Modifier.size(size).clip(RoundedCornerShape(30)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)),
+    Box(Modifier.size(size).clip(if (pixelStyle()) CircleShape else RoundedCornerShape(30)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)),
         contentAlignment = Alignment.Center) {
         Column(verticalArrangement = Arrangement.spacedBy(size * 0.06f)) {
             kids.take(4).chunked(2).forEach { row ->
