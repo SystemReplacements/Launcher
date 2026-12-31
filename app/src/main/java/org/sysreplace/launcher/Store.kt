@@ -151,8 +151,11 @@ object Store {
             cleanupFolders(); compactPages(); save()
         } else purgeMissing()
         if (!drawer) ensureAll()
-        else if (added && SRSettings.bool("ln_add_new", true)) apps.filter { it.pkg == pkg && it.user == user && !onHome(it.key) && it.key !in hidden }
-            .forEach { placeFree(Item(nextId(), Item.APP, HOME, key = it.key)) }
+        else if (added && SRSettings.bool("ln_add_new", true)) {
+            val hid = hidden
+            apps.filter { it.pkg == pkg && it.user == user && !onHome(it.key) && it.key !in hid }
+                .forEach { placeFree(Item(nextId(), Item.APP, HOME, key = it.key)) }
+        }
     }
 
     /** Drops icons of apps that are gone (not of a paused work profile, whose apps come back). */

@@ -69,6 +69,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -117,17 +118,20 @@ import kotlin.math.roundToInt
 // ---------------------------------------------------------------------------------------- app drawer
 
 /**
- * All apps, A to Z, with search at the top. [progress] is 0 (closed) to 1 (open); dragging down at the
+ * All apps, A to Z, with search at the top. [progress] is 0 (closed) to 1 (open), read only where it's
+ * drawn, so the drawer doesn't recompose on every frame of opening and closing; dragging down at the
  * top of the list closes it. [searchOnly] when the drawer is off: only search results show.
  */
 @Composable
-fun Drawer(progress: Float, screenH: Float, searchOnly: Boolean, wantFocus: Boolean, onFocused: () -> Unit, env: Env, onDelta: (Float) -> Unit, onSettle: (Float) -> Unit) {
+fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus: Boolean, onFocused: () -> Unit, env: Env, onDelta: (Float) -> Unit, onSettle: (Float) -> Unit) {
     val ctx = LocalContext.current
     val view = LocalView.current
     var query by rememberSaveable { mutableStateOf("") }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    LaunchedEffect(progress < 1f) { if (progress < 1f) focusManager.clearFocus(force = true) }
-    LaunchedEffect(progress == 0f) { if (progress == 0f) query = "" }
+    val notFull by remember { derivedStateOf { progress() < 1f } }
+    val closed by remember { derivedStateOf { progress() == 0f } }
+    LaunchedEffect(notFull) { if (notFull) focusManager.clearFocus(force = true) }
+    LaunchedEffect(closed) { if (closed) query = "" }
     val focus = remember { FocusRequester() }
     LaunchedEffect(wantFocus) { if (wantFocus) { runCatching { focus.requestFocus() }; onFocused() } }
     val hidden = Store.hidden
@@ -137,19 +141,19 @@ fun Drawer(progress: Float, screenH: Float, searchOnly: Boolean, wantFocus: Bool
     val cols = SRSettings.string("ln_drawer_cols", "5").toIntOrNull() ?: 5
     val onSurface = MaterialTheme.colorScheme.onSurface
 
-    val conn = remember(progress < 1f) {
+    val conn = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-                if (progress < 1f && available.y < 0 && source == NestedScrollSource.UserInput) { onDelta(available.y); Offset(0f, available.y) } else Offset.Zero
+                if (progress() < 1f && available.y < 0 && source == NestedScrollSource.UserInput) { onDelta(available.y); Offset(0f, available.y) } else Offset.Zero
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
                 if (available.y > 0 && source == NestedScrollSource.UserInput) { onDelta(available.y); Offset(0f, available.y) } else Offset.Zero
             override suspend fun onPreFling(available: Velocity): Velocity =
-                if (progress < 1f) { onSettle(available.y); available } else Velocity.Zero
+                if (progress() < 1f) { onSettle(available.y); available } else Velocity.Zero
         }
     }
 
     Surface(
-        Modifier.fillMaxSize().graphicsLayer { translationY = (1f - progress) * screenH; alpha = if (progress <= 0f) 0f else 1f },
+        Modifier.fillMaxSize().graphicsLayer { val p = progress(); translationY = (1f - p) * screenH; alpha = if (p <= 0f) 0f else 1f },
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
     ) {
         Column(Modifier.systemBarsPadding().imePadding()) {

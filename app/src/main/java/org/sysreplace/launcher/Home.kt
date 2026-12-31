@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -317,10 +318,13 @@ fun HomeScreen(act: HomeActivity) {
         closeAll()
         if (act.homeEvent.full && !wasOpen && pager.currentPage != 0) pager.animateScrollToPage(0)
     }
-    BackHandler(drawer.value > 0f || folderOpen != null || picker != null || menu != null || homeMenu != null) { closeAll() }
+    // Read through derivedStateOf: the home screen recomposes when these flip, not on every frame of the drawer.
+    val drawerShown by remember { derivedStateOf { drawer.value > 0f } }
+    val drawerMostly by remember { derivedStateOf { drawer.value > 0.5f } }
+    BackHandler(drawerShown || folderOpen != null || picker != null || menu != null || homeMenu != null) { closeAll() }
 
     // Status bar icons: by the wallpaper on the home screen, by the theme over the drawer.
-    val darkIcons = if (drawer.value > 0.5f || picker != null) !dark else darkText
+    val darkIcons = if (drawerMostly || picker != null) !dark else darkText
     LaunchedEffect(darkIcons) {
         val style = if (darkIcons) SystemBarStyle.light(TRANSPARENT, TRANSPARENT) else SystemBarStyle.dark(TRANSPARENT)
         act.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
@@ -393,7 +397,7 @@ fun HomeScreen(act: HomeActivity) {
         }
 
         // Always there (off screen when closed), so opening it doesn't have to build it first.
-        Drawer(drawer.value, screenH, searchOnly, wantFocus, { wantFocus = false }, env, onDelta = ::moveDrawer, onSettle = { settle(it) })
+        Drawer({ drawer.value }, screenH, searchOnly, wantFocus, { wantFocus = false }, env, onDelta = ::moveDrawer, onSettle = { settle(it) })
 
         folderOpen?.let { id ->
             val f = Store.items.firstOrNull { it.id == id }

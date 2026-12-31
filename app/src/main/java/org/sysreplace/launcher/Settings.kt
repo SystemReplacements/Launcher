@@ -80,11 +80,11 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
     var reset by remember { mutableStateOf(false) }
     val drawer = Store.drawer
 
-    SettingsScreen("Launcher", CHANGELOG, onBack) {
-        if (!isDefault) SettingsSection("Home app") {
+    SettingsScreen("Launcher", CHANGELOG, onBack, dataSummary = "Resets your home screen layout, folders, widgets and settings") {
+        if (!isDefault) SettingsSection("Home app", "Use Launcher when you press Home") {
             ActionSetting("Set as home app", "Use Launcher when you press Home") { requestDefaultHome(act) }
         }
-        SettingsSection("Home screen") {
+        SettingsSection("Home screen", "Grid, icon size, app names") {
             PrefChoice("ln_cols", "5", "Columns", (3..7).map { "$it" to "$it" })
             PrefChoice("ln_rows", "6", "Rows", (4..8).map { "$it" to "$it" })
             PrefChoice("ln_icon_size", "1.0", "Icon size", listOf("0.8" to "Small", "1.0" to "Medium", "1.2" to "Large"))
@@ -92,7 +92,7 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
             PrefSwitch("ln_glance", true, "Date and next alarm", "At the top of the first page")
             PrefSwitch("ln_locked", false, "Lock layout", "Icons and widgets can't be moved, added or removed")
         }
-        SettingsSection("App drawer") {
+        SettingsSection("App drawer", "All your apps, hidden apps") {
             PrefSwitch("ln_drawer", true, "App drawer",
                 if (drawer) "Swipe up to see all your apps"
                 else "Off: every app is on the home screen, and new apps are added there. Swipe up to search")
@@ -103,14 +103,14 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
             val n = Store.hidden.size
             ActionSetting("Hidden apps", if (n == 0) "None" else "$n hidden") { hiddenPage = true }
         }
-        SettingsSection("Dock") {
+        SettingsSection("Dock", "Favourite apps and the search bar") {
             PrefSwitch("ln_dock", true, "Dock", "Your favourite apps at the bottom of every page")
             if (SRSettings.bool("ln_dock", true)) PrefSwitch("ln_dock_search", true, "Search bar", "Below the dock")
         }
-        if (Build.VERSION.SDK_INT >= 33) SettingsSection("Icons") {
+        if (Build.VERSION.SDK_INT >= 33) SettingsSection("Icons", "Themed icons") {
             PrefSwitch("ln_themed", false, "Themed icons", "In Launcher's colors, for apps that support it")
         }
-        SettingsSection("Gestures") {
+        SettingsSection("Gestures", "Swipe down, double tap to lock") {
             PrefSwitch("ln_swipe_down", true, "Swipe down for notifications")
             PrefSwitch("ln_double_tap", false, "Double tap to lock", "Needs Launcher turned on in Accessibility settings")
             if (SRSettings.bool("ln_double_tap", false) && !lockOn)
@@ -118,7 +118,7 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 }
         }
-        SettingsSection("Layout") {
+        SettingsSection("Layout", "Reset the home screen") {
             ActionSetting("Reset home screen", "Removes the icons, folders and widgets you placed") { reset = true }
         }
     }
