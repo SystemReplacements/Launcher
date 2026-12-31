@@ -139,7 +139,7 @@ class HomeActivity : SRActivity() {
 
     override fun onStart() { super.onStart(); runCatching { Store.host.startListening() } }
     override fun onStop() { super.onStop(); stopped = true; runCatching { Store.host.stopListening() } }
-    override fun onResume() { super.onResume(); stopped = false }
+    override fun onResume() { super.onResume(); stopped = false; fitWallpaper(this) }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

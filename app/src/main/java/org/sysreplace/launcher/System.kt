@@ -89,6 +89,21 @@ class LockService : AccessibilityService() {
     }
 }
 
+/**
+ * Tells the wallpaper service the real screen size, as the stock launcher does. Without it Android keeps the wallpaper
+ * cropped and scaled for another size and stretches that copy, so it looks smaller and blurry. Only sent when it
+ * differs, because each change makes Android crop the wallpaper again from the original picture.
+ */
+fun fitWallpaper(activity: android.app.Activity) {
+    val (a, b) = if (Build.VERSION.SDK_INT >= 30) activity.windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
+    else android.util.DisplayMetrics().also { @Suppress("DEPRECATION") activity.windowManager.defaultDisplay.getRealMetrics(it) }
+        .let { it.widthPixels to it.heightPixels }
+    val w = minOf(a, b)
+    val h = maxOf(a, b)   // portrait, so turning the phone doesn't crop it again
+    val wm = WallpaperManager.getInstance(activity)
+    if (w > 0 && (wm.desiredMinimumWidth != w || wm.desiredMinimumHeight != h)) runCatching { wm.suggestDesiredDimensions(w, h) }
+}
+
 /** True when the wallpaper is light enough for dark text and status bar icons. */
 fun wallpaperWantsDarkText(ctx: Context): Boolean {
     if (Build.VERSION.SDK_INT < 27) return false
