@@ -155,6 +155,8 @@ fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus
     Surface(
         Modifier.fillMaxSize().graphicsLayer { val p = progress(); translationY = (1f - p) * screenH; alpha = if (p <= 0f) 0f else 1f },
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        // The see-through color isn't one Compose knows, so it would fall back to black text in dark mode.
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.systemBarsPadding().imePadding()) {
             Box(Modifier.fillMaxWidth().draggable(rememberDraggableState { onDelta(it) }, Orientation.Vertical, onDragStopped = { onSettle(it) })
@@ -189,7 +191,8 @@ fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus
                                 runCatching { ctx.startActivity(web) }
                             }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(MIcons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Search the web for \u201C$query\u201D", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+                                Text("Search the web for \u201C$query\u201D", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }

@@ -530,7 +530,8 @@ fun rememberIcon(key: String, px: Int, make: () -> android.graphics.drawable.Dra
     val themed = themedColors()
     val k = "$key|$px|${themed?.first}"
     return produceState(Icons.cached(k), k, Store.version) {
-        value = withContext(Dispatchers.IO) { runCatching { Icons.load(k, px, themed, make) }.getOrNull() }
+        // Null while the app is being updated: the old picture stays until the new one loads.
+        value = withContext(Dispatchers.IO) { runCatching { Icons.load(k, px, themed, make) }.getOrNull() } ?: value
     }.value
 }
 
@@ -556,7 +557,7 @@ fun IconView(item: Item?, app: AppInfo?, labelColor: Color, env: Env, source: So
         item?.type == Item.SHORTCUT -> rememberIcon("${item.key}:${item.shortcutId}", px) { Store.pinnedShortcut(item)?.let { Store.shortcutIcon(it) } }
         app != null -> {
             val themed = themedColors() != null
-            rememberIcon(app.key, px) { if (themed) app.info.getIcon(0) else app.info.getBadgedIcon(0) }
+            rememberIcon(app.key, px) { Store.appIcon(app.key, themed) }
         }
         else -> null
     }
@@ -625,7 +626,7 @@ private fun FolderIcon(kids: List<Item>, size: Dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(size * 0.06f)) {
                     row.forEach { k ->
                         val bmp = when (k.type) {
-                            Item.APP -> Store.app(k.key)?.let { a -> val th = themedColors() != null; rememberIcon(a.key, px) { if (th) a.info.getIcon(0) else a.info.getBadgedIcon(0) } }
+                            Item.APP -> Store.app(k.key)?.let { a -> val th = themedColors() != null; rememberIcon(a.key, px) { Store.appIcon(a.key, th) } }
                             else -> rememberIcon("${k.key}:${k.shortcutId}", px) { Store.pinnedShortcut(k)?.let { Store.shortcutIcon(it) } }
                         }
                         Box(Modifier.size(mini)) { bmp?.let { Image(it, null, Modifier.fillMaxSize()) } }

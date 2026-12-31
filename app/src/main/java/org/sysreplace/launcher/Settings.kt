@@ -150,7 +150,7 @@ private fun HiddenApps(onBack: () -> Unit) {
                 val checked = a.key in hidden
                 Row(Modifier.fillMaxWidth().clickable { Store.setHidden(a.key, !checked) }.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    rememberIcon(a.key, px) { a.info.getBadgedIcon(0) }?.let { Image(it, null, Modifier.size(40.dp)) }
+                    rememberIcon(a.key, px) { Store.appIcon(a.key, false) }?.let { Image(it, null, Modifier.size(40.dp)) }
                     Text(a.label, Modifier.weight(1f).padding(start = 16.dp))
                     Checkbox(checked, onCheckedChange = { Store.setHidden(a.key, it) })
                 }

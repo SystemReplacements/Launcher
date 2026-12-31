@@ -139,6 +139,16 @@ object Store {
     fun keyOf(c: ComponentName, u: UserHandle) = c.flattenToShortString() + "#" + serial(u)
     fun app(key: String) = byKey[key]
 
+    /**
+     * The icon of the app [key], read from Android's current details of it. An update moves an app's files, so the
+     * details from before it can only give Android's generic icon; while the app is being updated (not in the
+     * list) this gives null, and the old picture stays.
+     */
+    fun appIcon(key: String, themed: Boolean): android.graphics.drawable.Drawable? {
+        val a = byKey[key] ?: return null
+        return if (themed) a.info.getIcon(0) else a.info.getBadgedIcon(0)
+    }
+
     fun reloadApps() {
         val list = um.userProfiles.flatMap { u ->
             runCatching { la.getActivityList(null, u) }.getOrDefault(emptyList()).map { AppInfo(keyOf(it.componentName, u), it.componentName, u, it.label.toString(), it) }
@@ -446,12 +456,14 @@ object Store {
 /** Icon bitmaps, cached by key, size and theme color. */
 object Icons {
     private val cache = ConcurrentHashMap<String, ImageBitmap>()
+    /** Raised whenever an app changes: an icon read before that (maybe mid-update) is shown but not kept. */
+    private val generation = java.util.concurrent.atomic.AtomicInteger()
     fun cached(k: String) = cache[k]
-    fun forget(pkg: String) { cache.keys.removeAll { it.startsWith("$pkg/") || it.startsWith("$pkg#") } }
+    fun forget(pkg: String) { generation.incrementAndGet(); cache.keys.removeAll { it.startsWith("$pkg/") || it.startsWith("$pkg#") } }
 
     /** [themed] is (symbol, background) for themed icons, or null for the app's own colors. */
     fun load(k: String, px: Int, themed: Pair<Int, Int>?, make: () -> Drawable?): ImageBitmap? =
-        cache[k] ?: make()?.let { render(it, px, themed) }?.also { cache[k] = it }
+        cache[k] ?: generation.get().let { gen -> make()?.let { render(it, px, themed) }?.also { if (generation.get() == gen) cache[k] = it } }
 
     fun render(d: Drawable, px: Int, themed: Pair<Int, Int>?): ImageBitmap {
         var dr = d
