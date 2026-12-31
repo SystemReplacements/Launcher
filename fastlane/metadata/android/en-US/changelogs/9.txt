@@ -1,0 +1,2 @@
+1.0.6 · 31 Dec 2026
+• Removed the Style setting (Pixel 8 look)

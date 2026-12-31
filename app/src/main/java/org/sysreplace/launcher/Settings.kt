@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -88,12 +87,6 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
     SettingsScreen("Launcher", CHANGELOG, onBack, dataSummary = "Resets your home screen layout, folders, widgets and settings") {
         if (!isDefault) SettingsSection("Home app", "Use Launcher when you press Home") {
             ActionSetting("Set as home app", "Use Launcher when you press Home") { requestDefaultHome(act) }
-        }
-        SettingsSection("Style", "Look like another launcher") {
-            PrefChoice("ln_style", "sr", "Style", listOf("sr" to "System Replacements", "pixel" to "Pixel 8"))
-            Text("Pixel 8: round icons and folders, a short date at the top and the Pixel's search bar with a voice button.",
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsSection("Home screen", "Grid, icon size, app names") {
             PrefChoice("ln_cols", Store.defCols, "Columns", (3..7).map { "$it" to "$it" })

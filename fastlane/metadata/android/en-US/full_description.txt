@@ -1,7 +1,6 @@
 <p>A light, quick home screen that looks like the rest of System Replacements.</p>
 <ul>
 <li>Pages of apps, a dock and a search bar</li>
-<li>Two styles: System Replacements, or Pixel 8 with round icons and folders and a Pixel-style search bar</li>
 <li>App drawer with search and an A–Z scroller, or none: every app on the home screen, new apps added automatically</li>
 <li>Folders: drop one app on another</li>
 <li>Widgets, and app shortcuts on long press</li>

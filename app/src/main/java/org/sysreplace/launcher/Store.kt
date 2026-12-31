@@ -461,32 +461,17 @@ object Icons {
     fun cached(k: String) = cache[k]
     fun forget(pkg: String) { generation.incrementAndGet(); cache.keys.removeAll { it.startsWith("$pkg/") || it.startsWith("$pkg#") } }
 
-    /** [themed] is (symbol, background) for themed icons, or null for the app's own colors; [round] cuts adaptive icons into circles. */
-    fun load(k: String, px: Int, themed: Pair<Int, Int>?, round: Boolean, make: () -> Drawable?): ImageBitmap? =
-        cache[k] ?: generation.get().let { gen -> make()?.let { render(it, px, themed, round) }?.also { if (generation.get() == gen) cache[k] = it } }
+    /** [themed] is (symbol, background) for themed icons, or null for the app's own colors. */
+    fun load(k: String, px: Int, themed: Pair<Int, Int>?, make: () -> Drawable?): ImageBitmap? =
+        cache[k] ?: generation.get().let { gen -> make()?.let { render(it, px, themed) }?.also { if (generation.get() == gen) cache[k] = it } }
 
-    fun render(d: Drawable, px: Int, themed: Pair<Int, Int>?, round: Boolean = false): ImageBitmap {
+    fun render(d: Drawable, px: Int, themed: Pair<Int, Int>?): ImageBitmap {
         var dr = d
         if (themed != null && Build.VERSION.SDK_INT >= 33 && d is AdaptiveIconDrawable) {
             d.monochrome?.let { mono -> dr = AdaptiveIconDrawable(ColorDrawable(themed.second), mono.mutate().apply { setTint(themed.first) }) }
         }
         val b = Bitmap.createBitmap(px.coerceAtLeast(1), px.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        val a = dr as? AdaptiveIconDrawable
-        if (round && a != null) {
-            // The phone's own icon shape is skipped: both layers, a third bigger than the icon, cut to a circle.
-            val c = Canvas(b)
-            c.clipPath(android.graphics.Path().apply { addCircle(px / 2f, px / 2f, px / 2f, android.graphics.Path.Direction.CW) })
-            val o = px / 4
-            listOfNotNull(a.background, a.foreground).forEach { l -> l.setBounds(-o, -o, px + o, px + o); l.draw(c) }
-        } else if (round) {
-            // Old-style icons (no layers) sit on a white circle, as on a Pixel.
-            val c = Canvas(b)
-            c.drawCircle(px / 2f, px / 2f, px / 2f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
-            val m = (px * 0.17f).toInt()
-            dr.setBounds(m, m, px - m, px - m); dr.draw(c)
-        } else {
-            dr.setBounds(0, 0, px, px); dr.draw(Canvas(b))
-        }
+        dr.setBounds(0, 0, px, px); dr.draw(Canvas(b))
         return b.asImageBitmap()
     }
 }
