@@ -160,8 +160,8 @@ fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.systemBarsPadding().imePadding()) {
-            Box(Modifier.fillMaxWidth().draggable(rememberDraggableState { onDelta(it) }, Orientation.Vertical, onDragStopped = { onSettle(it) })
-                .padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth().draggable(rememberDraggableState { onDelta(it) }, Orientation.Vertical, onDragStopped = { onSettle(it) })
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
                     placeholder = { Text("Search apps") },
@@ -173,8 +173,12 @@ fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { results.firstOrNull()?.let { Store.launch(view, null, it, null) } }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    modifier = Modifier.weight(1f).focusRequester(focus),
                 )
+                // Launcher's settings, right from the drawer.
+                IconButton(onClick = { ctx.startActivity(Intent(ctx, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
+                    Icon(MIcons.Outlined.Settings, "Home settings")
+                }
             }
             if (searchOnly && query.isBlank()) {
                 Text("Type to find an app", Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -184,7 +188,7 @@ fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus
                 val grid = rememberLazyGridState()
                 Box(Modifier.weight(1f)) {
                     LazyVerticalGrid(GridCells.Fixed(cols), state = grid, modifier = Modifier.fillMaxSize().nestedScroll(conn),
-                        contentPadding = PaddingValues(start = 6.dp, end = if (query.isBlank()) 26.dp else 6.dp, bottom = 16.dp)) {
+                        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 16.dp)) {
                         items(results, key = { it.key }) { a -> IconView(null, a, onSurface, env, Source.DRAWER, showLabel = true) }
                         if (query.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).clickable {
@@ -197,39 +201,8 @@ fun Drawer(progress: () -> Float, screenH: Float, searchOnly: Boolean, wantFocus
                             }
                         }
                     }
-                    if (query.isBlank() && results.size > 20) FastScroller(results, grid, cols, Modifier.align(Alignment.CenterEnd))
                 }
             }
-        }
-    }
-}
-
-/** Letters down the side of the drawer: touch or slide to jump. */
-@Composable
-private fun FastScroller(apps: List<AppInfo>, grid: androidx.compose.foundation.lazy.grid.LazyGridState, cols: Int, modifier: Modifier) {
-    val scope = rememberCoroutineScope()
-    val letters = remember(apps) {
-        apps.mapIndexed { i, a -> (a.label.firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() } ?: '#') to i }
-            .distinctBy { it.first }
-    }
-    var active by remember { mutableStateOf<Char?>(null) }
-    fun pick(y: Float, h: Float) {
-        val i = ((y / h) * letters.size).toInt().coerceIn(0, letters.size - 1)
-        val (c, idx) = letters[i]
-        if (c != active) { active = c; scope.launch { grid.scrollToItem(idx / cols * cols) } }
-    }
-    Column(
-        modifier.fillMaxHeight().width(24.dp).padding(vertical = 8.dp)
-            .pointerInput(letters) {
-                detectVerticalDragGestures(onDragStart = { pick(it.y, size.height.toFloat()) }, onDragEnd = { active = null },
-                    onDragCancel = { active = null }) { c, _ -> pick(c.position.y, size.height.toFloat()) }
-            }
-            .pointerInput(letters) { detectTapGestures { pick(it.y, size.height.toFloat()); active = null } },
-        verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        letters.forEach { (c, _) ->
-            Text(c.toString(), fontSize = 11.sp, fontWeight = if (c == active) FontWeight.Bold else FontWeight.Medium,
-                color = if (c == active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

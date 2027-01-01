@@ -11,8 +11,8 @@ android {
         applicationId = "org.sysreplace.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.7"
+        versionCode = 11
+        versionName = "1.0.8"
         // Only our languages: drops the 80+ translations that the libraries bring along.
         resourceConfigurations += listOf("en", "pl")
     }

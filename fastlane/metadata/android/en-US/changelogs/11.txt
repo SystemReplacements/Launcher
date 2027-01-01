@@ -1,0 +1,4 @@
+1.0.8 · 1 Jan 2027
+Settings button next to the app drawer's search bar.
+Removed the letter strip on the right of the app drawer.
+Settings: About and Help & info are now one section, Help and info. The Donate link is gone.
