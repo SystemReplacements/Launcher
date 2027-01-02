@@ -1,0 +1,5 @@
+1.0.9 · 2 Jan 2027
+Icon packs: pick an installed icon pack such as Arcticons (free and open source, on F-Droid; a button takes you there).
+Themed icons: choose their color (Launcher colors, black, white, grey or one of eight colors). With an icon pack they also work before Android 13.
+English only: the Polish texts and the App language setting are gone.
+Settings has no back arrow any more: it's the app's only screen.

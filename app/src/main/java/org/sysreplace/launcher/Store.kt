@@ -161,6 +161,9 @@ object Store {
      */
     fun appIcon(key: String, themed: Boolean): android.graphics.drawable.Drawable? {
         val a = byKey[key] ?: return null
+        // The icon pack's picture when it has one for the app (work-profile apps keep their badged icon).
+        if (a.user == Process.myUserHandle())
+            IconPacks.icon(ctx, SRSettings.string("ln_icon_pack", ""), a.component)?.let { return PackIcon(it) }
         return if (themed) a.info.getIcon(0) else a.info.getBadgedIcon(0)
     }
 
@@ -185,7 +188,10 @@ object Store {
     }
 
     private fun changed(pkg: String, user: UserHandle, added: Boolean = false, removed: Boolean = false) {
-        Icons.forget(pkg); reloadPackage(pkg, user); version++
+        Icons.forget(pkg); reloadPackage(pkg, user)
+        // The icon pack in use changed: every icon from it is redrawn.
+        if (pkg == SRSettings.string("ln_icon_pack", "")) { IconPacks.forget(pkg); Icons.forgetAll() }
+        version++
         // Android also reports "removed" in races during an update: only an app that is really gone loses its icons.
         if (removed && !installed(pkg, user)) {
             val s = serial(user).toString()
@@ -533,6 +539,7 @@ object Icons {
     /** Raised whenever an app changes: an icon read before that (maybe mid-update) is shown but not kept. */
     private val generation = java.util.concurrent.atomic.AtomicInteger()
     fun cached(k: String): ImageBitmap? = cache.get(k)
+    fun forgetAll() { generation.incrementAndGet(); cache.evictAll() }
     fun forget(pkg: String) {
         generation.incrementAndGet()
         cache.snapshot().keys.filter { it.startsWith("$pkg/") || it.startsWith("$pkg#") }.forEach { cache.remove(it) }
@@ -544,7 +551,11 @@ object Icons {
 
     fun render(d: Drawable, px: Int, themed: Pair<Int, Int>?): ImageBitmap {
         var dr = d
-        if (themed != null && Build.VERSION.SDK_INT >= 33 && d is AdaptiveIconDrawable) {
+        if (themed != null && d is PackIcon) {
+            // An icon pack's picture in the themed colors, on the themed background (line packs like Arcticons).
+            val fg = d.drawable!!.mutate().apply { setTint(themed.first) }
+            dr = AdaptiveIconDrawable(ColorDrawable(themed.second), android.graphics.drawable.InsetDrawable(fg, 0.27f))
+        } else if (themed != null && Build.VERSION.SDK_INT >= 33 && d is AdaptiveIconDrawable) {
             d.monochrome?.let { mono -> dr = AdaptiveIconDrawable(ColorDrawable(themed.second), mono.mutate().apply { setTint(themed.first) }) }
         }
         val b = Bitmap.createBitmap(px.coerceAtLeast(1), px.coerceAtLeast(1), Bitmap.Config.ARGB_8888)

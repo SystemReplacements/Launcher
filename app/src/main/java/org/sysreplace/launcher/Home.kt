@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -518,17 +519,37 @@ fun iconSize(): Dp {
     return base.dp * (SRSettings.string("ln_icon_size", "1.0").toFloatOrNull() ?: 1f)
 }
 
-/** (symbol, background) colors for themed icons, or null when they're off. */
+/** Colors for themed icons: "auto" follows Launcher's colors, the rest are fixed hues (degrees) or black/white. */
+val THEMED_COLORS = listOf("auto" to "Launcher colors", "black" to "Black", "white" to "White", "grey" to "Grey",
+    "210" to "Blue", "180" to "Teal", "130" to "Green", "50" to "Yellow", "28" to "Orange", "0" to "Red",
+    "330" to "Pink", "275" to "Purple")
+
+/**
+ * (symbol, background) colors for themed icons, or null when they're off. Themed icons need Android 13 for apps'
+ * own themed pictures; icon pack pictures can be themed on any version.
+ */
 @Composable
-fun themedColors(): Pair<Int, Int>? =
-    if (Build.VERSION.SDK_INT >= 33 && SRSettings.bool("ln_themed", false))
-        MaterialTheme.colorScheme.onPrimaryContainer.toArgb() to MaterialTheme.colorScheme.primaryContainer.toArgb()
-    else null
+fun themedColors(): Pair<Int, Int>? {
+    if (!SRSettings.bool("ln_themed", false)) return null
+    if (Build.VERSION.SDK_INT < 33 && SRSettings.string("ln_icon_pack", "").isEmpty()) return null
+    val cs = MaterialTheme.colorScheme
+    val dark = cs.background.luminance() < 0.5f
+    return when (val c = SRSettings.string("ln_themed_color", "auto")) {
+        "black" -> android.graphics.Color.WHITE to 0xFF111111.toInt()
+        "white" -> 0xFF111111.toInt() to android.graphics.Color.WHITE
+        "grey" -> if (dark) 0xFFE3E3E3.toInt() to 0xFF3A3A3A.toInt() else 0xFF2A2A2A.toInt() to 0xFFD6D6D6.toInt()
+        else -> c.toFloatOrNull()?.let { h ->
+            // A deep shade with a light symbol in the dark, a pale one with a dark symbol in the light.
+            if (dark) androidx.compose.ui.graphics.Color.hsl(h, 0.85f, 0.86f).toArgb() to androidx.compose.ui.graphics.Color.hsl(h, 0.45f, 0.24f).toArgb()
+            else androidx.compose.ui.graphics.Color.hsl(h, 0.6f, 0.26f).toArgb() to androidx.compose.ui.graphics.Color.hsl(h, 0.75f, 0.88f).toArgb()
+        } ?: (cs.onPrimaryContainer.toArgb() to cs.primaryContainer.toArgb())
+    }
+}
 
 @Composable
 fun rememberIcon(key: String, px: Int, make: () -> android.graphics.drawable.Drawable?): ImageBitmap? {
     val themed = themedColors()
-    val k = "$key|$px|${themed?.first}"
+    val k = "$key|$px|${themed?.first}|${themed?.second}|${SRSettings.string("ln_icon_pack", "")}"
     return produceState(Icons.cached(k), k, Store.version) {
         // Null while the app is being updated: the old picture stays until the new one loads.
         value = withContext(Dispatchers.IO) { runCatching { Icons.load(k, px, themed, make) }.getOrNull() } ?: value

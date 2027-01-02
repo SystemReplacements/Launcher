@@ -46,6 +46,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import org.sysreplace.common.ActionSetting
 import org.sysreplace.common.PrefChoice
 import org.sysreplace.common.PrefSwitch
+import org.sysreplace.common.ChoiceSetting
+import android.net.Uri
 import org.sysreplace.common.Release
 import org.sysreplace.common.SRActivity
 import org.sysreplace.common.SRAppTheme
@@ -84,7 +86,7 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
     var reset by remember { mutableStateOf(false) }
     val drawer = Store.drawer
 
-    SettingsScreen("Launcher", CHANGELOG, onBack, dataSummary = "Resets your home screen layout, folders, widgets and settings") {
+    SettingsScreen("Launcher", CHANGELOG, onBack, dataSummary = "Resets your home screen layout, folders, widgets and settings", showBack = false) {
         if (!isDefault) SettingsSection("Home app", "Use Launcher when you press Home") {
             ActionSetting("Set as home app", "Use Launcher when you press Home") { requestDefaultHome(act) }
         }
@@ -111,8 +113,26 @@ fun LauncherSettings(act: ComponentActivity, onBack: () -> Unit) {
             PrefSwitch("ln_dock", true, "Dock", "Your favourite apps at the bottom of every page")
             if (SRSettings.bool("ln_dock", true)) PrefSwitch("ln_dock_search", true, "Search bar", "Below the dock")
         }
-        if (Build.VERSION.SDK_INT >= 33) SettingsSection("Icons", "Themed icons") {
-            PrefSwitch("ln_themed", false, "Themed icons", "In Launcher's colors, for apps that support it")
+        SettingsSection("Icons", "Icon pack, themed icons and their color") {
+            // Read again whenever the page shows, so a pack installed meanwhile is listed.
+            val packs = remember(Store.version) { IconPacks.installed(ctx) }
+            val pack = SRSettings.string("ln_icon_pack", "")
+            ChoiceSetting("Icon pack", listOf("" to "None: apps' own icons") + packs, if (pack.isNotEmpty() && packs.none { it.first == pack }) "" else pack) {
+                SRSettings.set("ln_icon_pack", it)
+            }
+            if (packs.none { it.first == IconPacks.ARCTICONS })
+                ActionSetting("Get Arcticons", "Free, open source line icons for thousands of apps, from F-Droid") {
+                    val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${IconPacks.ARCTICONS}"))
+                    runCatching { ctx.startActivity(market) }.onFailure {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/${IconPacks.ARCTICONS}/"))) }
+                    }
+                }
+            if (Build.VERSION.SDK_INT >= 33 || pack.isNotEmpty()) {
+                PrefSwitch("ln_themed", false, "Themed icons",
+                    if (pack.isNotEmpty()) "Icon pack pictures and apps that support it, in one color" else "In one color, for apps that support it")
+                if (SRSettings.bool("ln_themed", false))
+                    PrefChoice("ln_themed_color", "auto", "Themed icon color", THEMED_COLORS)
+            }
         }
         SettingsSection("Gestures", "Swipe down, double tap to lock") {
             PrefSwitch("ln_swipe_down", true, "Swipe down for notifications")
